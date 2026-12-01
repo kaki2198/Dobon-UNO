@@ -23,7 +23,8 @@ button{font:inherit;color:inherit}
 .wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,14px)}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px}
 h1{font-size:22px;font-weight:700;margin:0}
-.score{font-size:13px;color:var(--dim)}
+.score{font-size:13px;color:var(--dim);flex-basis:100%}
+.hbtn{margin-left:auto;display:flex;gap:6px}.hbtn .btn{min-height:36px;padding:0 12px;font-size:14px}
 .board{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;grid-template-areas:". top ." "left mid right";gap:8px;margin:14px 0 10px;padding:10px 8px 14px;background:var(--soft);border-radius:14px;min-height:300px}
 .o{font-size:12px;color:var(--dim);display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:10px;padding:6px 2px;border:1px solid transparent;transition:border-color .2s}
 .turn{display:inline-block;width:10px;height:10px;border-radius:50%;background:#f2c230;margin-right:5px;vertical-align:0;box-shadow:0 0 0 2px color-mix(in srgb,#f2c230 30%,transparent)}
@@ -104,7 +105,6 @@ h1{font-size:22px;font-weight:700;margin:0}
 .ghost .card{position:absolute;left:0;top:0;box-shadow:0 10px 20px #0005}
 .hint{text-align:center;font-size:12px;color:var(--dim);min-height:18px}
 .hand .card:focus-visible{outline:3px solid var(--b);outline-offset:3px}
-.ctrl{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-top:14px}
 .btn{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
 .btn:disabled{opacity:.35;cursor:default}
 .btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -124,7 +124,12 @@ h1{font-size:22px;font-weight:700;margin:0}
 .fab .btn:disabled{opacity:1;color:light-dark(#bbb,#555);box-shadow:none}
 .fab .btn.dobon:not(:disabled){border:2px solid var(--r);color:var(--r);font-weight:700}
 .fab .btn.cut:not(:disabled){background:var(--b);border-color:var(--b);color:#fff;font-weight:700}
-body{padding-bottom:140px}
+body{padding-bottom:200px}
+@media(max-width:600px){
+  .fab{left:max(14px,env(safe-area-inset-left));grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+  .fab .btn{min-width:0;padding:0 8px}
+  body{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+}
 .dmark.cut{color:var(--b);border-color:var(--b)}.dmark.ret{color:var(--g);border-color:var(--g)}
 .fab .btn.ret{position:relative;overflow:hidden;background:var(--g);border-color:var(--g);color:#fff;font-weight:700;animation:rp .8s ease-in-out infinite}
 .fab .btn.ret i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#fff8;transform-origin:left;animation:rt 3.2s linear forwards}
@@ -194,7 +199,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ink);margin:0}
 </head>
 <body>
 <div class="wrap">
-<header><h1>ドボンUNO</h1><div class="score" id="score"></div></header>
+<header><h1>ドボンUNO</h1><div class="hbtn"><button class="btn" id="restart">最初から</button><button class="btn" id="toTitle">タイトルへ</button></div><div class="score" id="score"></div></header>
 <main>
   <div class="board">
     <div id="dmark"></div><div id="arws"></div>
@@ -207,11 +212,6 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ink);margin:0}
   <div class="me" id="me"></div>
   <div class="hwrap"><div class="hand" id="hand"></div><div id="hban"></div></div>
   <div class="hint" id="hint"></div>
-  <div class="ctrl">
-    <button class="btn" id="pass" hidden>パス</button>
-    <button class="btn" id="restart">最初から</button>
-    <button class="btn" id="toTitle">タイトルへ</button>
-  </div>
 </main>
 <details class="rules"><summary>この版のルール</summary>
 <ul id="rulesList">
@@ -232,7 +232,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ink);margin:0}
 </ul><p><button class="btn" id="mreset">持ち点をリセット（新しいマッチ）</button></p></details>
 </div>
 
-<div class="fab"><button class="btn ret" id="ret" hidden>ドボン返し<i></i></button><button class="btn cut" id="cut">カットイン</button><button class="btn dobon" id="dobon">ドボン！</button></div>
+<div class="fab"><button class="btn" id="pass" hidden>パス</button><button class="btn ret" id="ret" hidden>ドボン返し<i></i></button><button class="btn cut" id="cut">カットイン</button><button class="btn dobon" id="dobon">ドボン！</button></div>
 <div id="title" class="show"><div class="tin">
   <div class="tfan" id="tfan"></div>
   <h1 class="tt">ドボン<span>UNO</span></h1>
