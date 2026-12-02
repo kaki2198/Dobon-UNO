@@ -222,7 +222,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ink);margin:0}
 <li>スキップは出した枚数ぶんの人数を飛ばします。リバースは枚数ぶん向きが変わります。</li>
 <li>勝つ方法はドボンです。設定で「UNO上がり：なし」のときは、最後の1枚を出して手札が0枚になると山札から自動で1枚配られます。「あり」のときは、手札が0枚になった人の勝ちです（上がった人以外は自分の手札の総点を失い、上がった人がその合計を得ます）。</li>
 <li><b>カットイン</b>：場のいちばん上のカードと色も数字・記号もまったく同じカードを持っていれば、自分の番でなくても「カットイン」ボタンを押してそのカードを出せます。カットインした人の次の人に順番が移ります。</li>
-<li><b>ドボン返し</b>：自分が出したカードにドボンされたとき、自分の残りの手札の合計もそのドボンポイントと同じなら、「ドボン返し」でドボンを無効にできます（ボタンはドボンされた直後の約3秒間だけ出ます）。そのあとは、普段どおり次の人に順番が移ります。</li>
+<li><b>ドボン返し</b>：自分が出したカードにドボンされたとき、自分の残りの手札の合計もそのドボンポイントと同じなら、「ドボン返し」でドボンを無効にできます（ボタンは本当に返せるときだけ、ドボンされた直後の約3秒間出ます）。そのあとは、普段どおり次の人に順番が移ります。</li>
 <li>カードのポイント：数字札はその数字、ドロー2・リバース・スキップは20、ワイルドは30、ドロー4は50。</li>
 <li><b>オンライン対戦</b>：ホストが4桁の合言葉で部屋を作り、ほかの人はその合言葉で入ります。空いた席はCPUが入ります。自分の番の持ち時間は10秒で、過ぎるとCPUと同じ考え方で自動的にカードが出されます。</li>
 <li><b>NPCの強さ</b>：設定で「やさしい／ふつう／つよい」を選べます。強いほど、自己対戦で長く学習した判断を使い、ドボンやドボン返しの見逃しもなくなります。</li>
@@ -590,10 +590,11 @@ function dobon(q){
   const L=S.last,v=lastPts(),G=S;if(L.returned||S.dob!=null||S.over)return;
   S.tid++;S.busy=true;S.lock=true;S.cut=null;S.cutMark=null;S.marks=[];SEL=[];S.dob=q;S.ret=null;render();
   const human=!isCPU(L.p);
-  if(L.p===0&&human){S.retWindow=true;render()}
+  // ドボン返しボタンは、出した本人の手札合計がドボンポイントと同じとき（＝本当に返せるとき）だけ出す
+  if(L.p===0&&human&&handPts(0)===v){S.retWindow=true;render()}
   if(isGuest())return; // 子機は親機の判断（ret / fin）を待つ
   if(!human&&handPts(L.p)===v&&Math.random()<LV[lvl()].ret){setTimeout(()=>{if(S!==G||S.dob!==q)return;act({t:'ret',p:L.p})},1000);return}
-  if(human){S.retT=setTimeout(()=>{if(S!==G||S.dob!==q||S.ret!=null)return;act({t:'fin'})},NET&&NET.playing?3600:3200);return}
+  if(human&&handPts(L.p)===v){S.retT=setTimeout(()=>{if(S!==G||S.dob!==q||S.ret!=null)return;act({t:'fin'})},NET&&NET.playing?3600:3200);return}
   act({t:'fin'});
 }
 function doReturn(p){const G=S,L=S.last;clearTimeout(S.retT);S.retWindow=false;S.ret=p;render();setTimeout(()=>{if(S===G&&S.dob!=null)cancelDobon(L)},1300)}
@@ -690,7 +691,7 @@ function aiCut(q){
 function cpuCut(){
   if(isGuest()||!cutReady())return false;
   const L=S.last,N=S.P.length,c=[];
-  for(let j=1;j<N;j++){const q=(((L.p+S.dir*j)%N)+N)%N;if(!isCPU(q))continue;const a=aiCut(q);if(a)c.push([q,a])}
+  for(let j=1;j<N;j++){const q=(((L.p+S.dir*j)%N)+N)%N;if(!isCPU(q)||q===S.cur)continue;/* 自分の番の人がカットインしても普通に出すのと同じなので、しない */const a=aiCut(q);if(a)c.push([q,a])}
   if(!c.length)return false;
   const [q,a]=c[Math.random()*c.length|0],G=S;act({t:'cutdecl',p:q});
   setTimeout(()=>{if(S!==G||S.over||S.cutBy!==q)return;const h=S.P[q].hand,ids=h.filter(x=>kindOf(x)===a.kind).slice(0,a.cnt).map(x=>x.id);if(ids.length)act({t:'play',p:q,ids,col:a.kind>=52?COLS[a.col]:null})},RM?300:1100);
