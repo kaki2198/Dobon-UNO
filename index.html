@@ -313,6 +313,12 @@ const shuffle=(a,r=Math.random)=>{for(let i=a.length-1;i>0;i--){const j=r()*(i+1
 const KINDS=[...COLS.flatMap(c=>['0','1','2','3','4','5','6','7','8','9','d2','s','rv'].map(v=>({c,v}))),{c:'w',v:'w'},{c:'w',v:'w4'}];
 const mkDeck=r=>{let d=[],id=0;for(const k of KINDS)for(let n=0;n<4;n++)d.push({c:k.c,v:k.v,id:id++});return shuffle(d,r)};
 const mulberry=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+// オンライン用：カードの種類番号⇔表面、中身の見えないカード、親機だけが使う乱数
+const DECKN=216,FACEV=['0','1','2','3','4','5','6','7','8','9','d2','s','rv'];
+const setFace=(c,k)=>{if(typeof k!=='number'||!(k>=0&&k<=53))return;if(k>=52){c.c='w';c.v=k===52?'w':'w4'}else{c.c=COLS[k/13|0];c.v=FACEV[k%13]}delete c.h};
+const hiddenCard=id=>({id,c:'x',v:'x',h:1});
+const RND=()=>{try{const u=new Uint32Array(1);crypto.getRandomValues(u);return u[0]/4294967296}catch(e){return Math.random()}};
+let CAP=null,REV=[];
 const RVI='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12A8 8 0 0 1 6.34 17.66M6.69 21.64L6.34 17.66L10.32 18.01M4 12A8 8 0 0 1 17.66 6.34M17.31 2.36L17.66 6.34L13.68 5.99"/></svg>';
 const lab=c=>c.v==='rv'?RVI:(LAB[c.v]||c.v);
 const desc=c=>(c.c==='w'?'':CN[c.c]+'の')+(VN[c.v]||c.v);
@@ -327,20 +333,23 @@ const nxt=n=>{const N=S.P.length;return(((S.cur+S.dir*n)%N)+N)%N};
 const SW=COLS.map(k=>`<i style="background:${CV[k]}"></i>`).join(''),WQ=`<span class="wq">${SW}</span>`,W4=`<span class="w4"><b>+4</b><span class="row">${SW}</span></span>`;
 const cardHTML=(c,cls='',btn,count)=>`<button class="card c-${c.c==="w"&&c.chosen?c.chosen+" wc":c.c} ${cls}" ${btn?`data-id="${c.id}"`:'tabindex="-1"'} aria-label="${desc(c)}"><span class="tl">${lab(c)}</span><span class="tr">${lab(c)}</span><span class="mid">${c.v==='w'?WQ:c.v==='w4'?W4:lab(c)}</span>${count>1?`<span class="n">×${count}</span>`:''}</button>`;
 
-function newGame(seed){FLY.clear();HFLY.clear();HKEY='';if(seed==null)seed=Math.random()*2**31|0;
+// nd：オンラインの配札（親機は本物の山札、子機は中身の見えない山札＋自分の手札だけ）
+function newGame(seed,nd){FLY.clear();HFLY.clear();HKEY='';if(seed==null)seed=Math.random()*2**31|0;
   if(M.over){M=NET?netMatch():newMatch();saveM()}syncM();buildSeats();
-  const rng=mulberry(seed);
-  S={rng,deck:mkDeck(rng),pile:[],dir:1,cur:M.dealer,color:null,busy:false,drew:false,pend:{n:0,t:null},sel:null,last:null,marks:[],rv:0,lastPk:'',reveal:null,dob:null,note:'',over:false,log:[],
+  const rng=mulberry(seed);let deck,first;
+  if(nd){deck=nd.deck;first=nd.top}else{deck=mkDeck(rng);const i=deck.findIndex(c=>!isNaN(c.v));first=deck.splice(i,1)[0]}
+  S={rng:nd?RND:rng,nid:DECKN,deck,pile:[],dir:1,cur:M.dealer,color:null,busy:false,drew:false,pend:{n:0,t:null},sel:null,last:null,marks:[],rv:0,lastPk:'',reveal:null,dob:null,note:'',over:false,log:[],
     P:PN.map(n=>({name:n,hand:[]}))};
   S.dealOrder=[];for(let k=0;k<7;k++)for(let g=0;g<S.P.length;g++){const i=Lc(g),c=S.deck.pop();S.P[i].hand.push(c);S.dealOrder.push([i,c])}
+  if(nd&&nd.mine)S.P[0].hand.forEach((c,k)=>setFace(c,nd.mine[k]));
   sortHand(S.P[0].hand);
-  const i=S.deck.findIndex(c=>!isNaN(c.v));S.pile.push(toss(S.deck.splice(i,1)[0]));S.color=top().c;
+  S.pile.push(toss(first));S.color=top().c;
   SEL=[];for(const o of ['end','picker'])$(o).classList.remove('show');
   deal(startTurn);
 }
 function say(t){S.log.unshift(t);S.log.length=Math.min(S.log.length,3)}
-function draw(p,n){const got=[];for(let k=0;k<n;k++){if(!S.deck.length){const t=S.pile.pop();reshufAnim(S.pile.slice(-4).map(c=>({...c})));S.deck=shuffle(S.pile,S.rng);S.deck.forEach(x=>{delete x.chosen;delete x.rot;delete x.dx;delete x.dy});S.note='山札がなくなったので、場のカードをシャッフルして山札に戻しました';setTimeout(()=>{S.note='';stackHand()},3000);S.pile=[t];if(!S.deck.length)break}
-  const c=S.deck.pop();S.P[p].hand.push(c);got.push(c)}if(p===0)sortHand(S.P[0].hand);flyDraw(p,got);return got}
+function draw(p,n){const got=[];for(let k=0;k<n;k++){if(!S.deck.length){const t=S.pile.pop();reshufAnim(S.pile.slice(-4).map(c=>({...c})));S.deck=isGuest()?S.pile.map(()=>hiddenCard(0)):shuffle(S.pile,S.rng);S.deck.forEach(x=>{delete x.chosen;delete x.rot;delete x.dx;delete x.dy;if(isOn())x.id=S.nid++});S.note='山札がなくなったので、場のカードをシャッフルして山札に戻しました';setTimeout(()=>{S.note='';stackHand()},3000);S.pile=[t];if(!S.deck.length)break}
+  const c=S.deck.pop();if(c.h&&p===0)setFace(c,REV.shift());S.P[p].hand.push(c);got.push(c)}if(CAP)CAP.push([p,got]);if(p===0)sortHand(S.P[0].hand);flyDraw(p,got);return got}
 
 function render(){
   const my=S.cur===0&&!S.busy&&!S.over,h=S.P[0].hand;
@@ -862,7 +871,7 @@ $('mreset').addEventListener('click',e=>{if(NET)return;const b=e.currentTarget;
   delete b.dataset.c;b.textContent='持ち点をリセット（新しいマッチ）';M.over=true;if(S.collecting)return;S.over=true;S.busy=true;collect(newGame)});
 $('restart').addEventListener('click',()=>{if(NET||S.collecting)return;S.over=true;S.busy=true;collect(()=>newGame())});
 $('again').addEventListener('click',()=>{if(S.collecting||isGuest())return;$('end').classList.remove('show');if(isOn()){if(NET.role==='host')hostNext();return}collect(()=>newGame())});
-// ===== オンライン対戦（親機が進行を決め、全員が同じ操作を同じ順番で再生する） =====
+// ===== オンライン対戦（親機が進行を決め、全員が同じ操作を同じ順番で再生する。他人の手札と山札の中身は親機しか知らない） =====
 let NET=null,OFF_M=null;
 const CPU_NAMES=['ミカ','ソウタ','ハル','リン','ケン'];
 const isOn=()=>!!(NET&&NET.playing);
@@ -880,11 +889,37 @@ function act(a){
   const g={...a};if(g.p!=null)g.p=Gc(g.p);
   if(NET.role==='host')hostCommit(g);else NET.room.emit('req',g).catch(()=>{});
 }
-function hostCommit(g){g.seq=++NET.seq;NET.log.push(g);if(NET.log.length>40)NET.log.shift();bcast();applyG(g)}
-function bcast(){if(NET&&NET.room)NET.room.emit('st',{a:NET.log.slice(-16)}).catch(()=>{})}
-function applyG(g){const a={...g};if(a.p!=null)a.p=Lc(a.p);if(a.t==='start'||a.t==='next'){netSync(a);return}apply(a)}
+// 山札と全員の手札を知っているのは親機だけ。子機には「出たカード」と、暗号化した「自分に来たカード」だけを配る
+function secretDeal(){const d=mkDeck(RND),i=d.findIndex(c=>!isNaN(c.v)),top=d.splice(i,1)[0];d.forEach((c,k)=>c.id=k);top.id=d.length;return{deck:d,top}}
+const revAll=()=>{const r=[];for(const P of S.P)for(const c of P.hand)r.push(c.id,kindOf(c));return r};
+function hostCommit(g){
+  g.seq=++NET.seq;const priv={},st=g.t==='start'||g.t==='next';
+  if(st){const nd=secretDeal(),N=g.seats.length,L=nd.deck.length;NET.deal=nd;g.top=kindOf(nd.top);g.hk=MYKEY?MYKEY.pub:null;
+    for(let s=0;s<N;s++){priv[s]=[];for(let k=0;k<7;k++)priv[s].push(kindOf(nd.deck[L-1-(k*N+s)]))}}
+  else if(S&&g.p!=null&&S.P[Lc(g.p)]){const h=S.P[Lc(g.p)].hand;
+    if(g.t==='play'){g.cs=(g.ids||[]).map(id=>{const c=h.find(x=>x.id===id);return c?kindOf(c):-1});if(M.agari&&g.cs.length===h.length)g.rev=revAll()}}
+  if(g.t==='fin'&&S)g.rev=revAll();
+  // 送信の順番は seq の順に固定する（適用中に次の操作が確定しても追い越さない）
+  const pub={...g},N0=NET;let ready;const wait=new Promise(r=>ready=r);
+  N0.out=(N0.out||Promise.resolve()).then(()=>wait).then(()=>{if(NET!==N0)return;N0.log.push(pub);if(N0.log.length>40)N0.log.shift();bcast()}).catch(()=>{});
+  const prev=CAP;let cap;CAP=[];try{applyG(g)}finally{cap=CAP;CAP=prev}
+  for(const [p,cards] of cap){const s=Gc(p);(priv[s]=priv[s]||[]).push(...cards.map(kindOf))}
+  const seats=st?g.seats:NET.seats,pv={},jobs=[];
+  for(const s in priv){const x=seats[s];if(!x||x.cpu||!x.peer||x.peer===NET.peer||!priv[s].length)continue;jobs.push(seal(x.pk,priv[s],g.seq).then(v=>{pv[x.peer]=v}))}
+  if(jobs.length)pub.pv=pv;
+  ready(Promise.all(jobs).catch(()=>{}));
+}
+// 1回に送る量を通信の上限（約8000字）に収める
+function bcast(){if(!NET||!NET.room)return;const a=[];let n=16;
+  for(let i=NET.log.length-1;i>=0&&a.length<16;i--){const z=JSON.stringify(NET.log[i]).length+1;if(a.length&&n+z>7000)break;n+=z;a.unshift(NET.log[i])}
+  NET.room.emit('st',{a}).catch(()=>{})}
+function applyG(g){const a={...g};if(a.p!=null)a.p=Lc(a.p);if(a.t==='start'||a.t==='next'){netSync(a);return}if(isGuest())REV=Array.isArray(a.mine)?a.mine.slice():[];apply(a)}
 function apply(a){
   if(!S)return;
+  if(isGuest()){
+    if(Array.isArray(a.cs)&&Array.isArray(a.ids)&&S.P[a.p]){const h=S.P[a.p].hand;a.ids.forEach((id,k)=>{const c=h.find(x=>x.id===id);if(c&&c.h)setFace(c,a.cs[k])})}
+    if(Array.isArray(a.rev)){const m=new Map();for(let k=0;k+1<a.rev.length;k+=2)m.set(a.rev[k],a.rev[k+1]);for(const P of S.P)for(const c of P.hand)if(c.h&&m.has(c.id))setFace(c,m.get(c.id))}
+  }
   switch(a.t){
     case 'play':{if(S.over)return;const h=S.P[a.p].hand,ids=(a.ids||[]).filter(id=>h.some(c=>c.id===id));if(!ids.length)return;S.cur=a.p;if(a.p===0)SEL=[];play(a.p,ids,a.col||null);break}
     case 'draw':{if(S.over)return;S.cur=a.p;draw(a.p,1);S.drew=true;
@@ -936,47 +971,73 @@ function onReq(msg){
 // 子機：親機から届いた操作を順番どおりに再生
 function onSt(msg){
   if(!NET||NET.role!=='guest'||msg.isMe)return;
-  const list=(msg.data&&Array.isArray(msg.data.a))?msg.data.a:[];
+  const list=(msg.data&&Array.isArray(msg.data.a))?msg.data.a:[],N0=NET;
+  N0.inq=(N0.inq||Promise.resolve()).then(()=>stRun(N0,list)).catch(()=>{});
+}
+async function stRun(N0,list){
   for(const g of list){
+    if(NET!==N0)return;
     if(!g||typeof g.seq!=='number'||g.seq<=NET.applied)continue;
-    if((g.t==='start'||g.t==='next')&&Array.isArray(g.seats)&&g.seats.some(x=>x.peer===NET.peer)){NET.applied=g.seq;applyG(g);continue}
-    if(!isOn())continue;
-    if(g.seq!==NET.applied+1){NET.gap=true;S&&(S.note='通信が不安定です（次のゲームで同期し直します）');stackHand();break}
-    NET.applied=g.seq;applyG(g);
+    const st=(g.t==='start'||g.t==='next')&&Array.isArray(g.seats)&&g.seats.some(x=>x.peer===NET.peer);
+    if(!st){if(!isOn())continue;if(g.seq!==NET.applied+1){NET.gap=true;S&&(S.note='通信が不安定です（次のゲームで同期し直します）');stackHand();break}}
+    const hk=st?(typeof g.hk==='string'?g.hk:null):NET.hk,mine=g.pv&&g.pv[NET.peer]?await unseal(hk,g.pv[NET.peer],g.seq):null;
+    if(NET!==N0||g.seq<=NET.applied)continue;
+    if(st)NET.hk=hk;NET.applied=g.seq;applyG({...g,mine});
   }
 }
-// ゲーム開始・次のゲーム：席・持ち点・シードをまとめて受け取り、全員がそろって始める
+// 暗号：各端末がECDHの鍵を作って公開鍵をpresenceに載せ、親機と子機の間だけで共有する鍵（AES-GCM）を作る
+const SUB=window.crypto&&crypto.subtle;let MYKEY=null;const SHK=new Map();
+const b64=u=>{let t='';for(const x of new Uint8Array(u))t+=String.fromCharCode(x);return btoa(t)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function myKey(){if(MYKEY||!SUB)return MYKEY;
+  try{const pair=await SUB.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveKey']);MYKEY={pair,pub:b64(await SUB.exportKey('raw',pair.publicKey))}}catch(e){MYKEY=null}return MYKEY}
+function sharedKey(pk){if(typeof pk!=='string'||!MYKEY)return Promise.resolve(null);
+  if(!SHK.has(pk))SHK.set(pk,(async()=>{try{const k=await SUB.importKey('raw',unb64(pk),{name:'ECDH',namedCurve:'P-256'},false,[]);
+    return await SUB.deriveKey({name:'ECDH',public:k},MYKEY.pair.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}catch(e){return null}})());
+  return SHK.get(pk)}
+const AD=seq=>new TextEncoder().encode('dobon'+seq);
+// 鍵を作れない環境（http など）の相手にだけは平文で送る
+async function seal(pk,kinds,seq){const k=await sharedKey(pk);if(!k)return 'p'+kinds.join('.');
+  const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await SUB.encrypt({name:'AES-GCM',iv,additionalData:AD(seq)},k,new Uint8Array(kinds)));
+  const o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return 'e'+b64(o)}
+async function unseal(hk,s,seq){if(typeof s!=='string')return null;
+  if(s[0]==='p')return s.slice(1).split('.').filter(Boolean).map(Number);
+  try{const k=await sharedKey(hk);if(!k)return null;const u=unb64(s.slice(1));
+    return [...new Uint8Array(await SUB.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:AD(seq)},k,u.slice(12)))]}catch(e){return null}}
+// ゲーム開始・次のゲーム：席・持ち点・場の1枚目と自分の手札を受け取り、全員がそろって始める
 function netSync(a){
-  NET.seats=a.seats.map(x=>({name:String(x.name).slice(0,8),peer:x.peer||null,cpu:!!x.cpu,human:!!x.human}));
+  NET.seats=a.seats.map(x=>({name:String(x.name).slice(0,8),peer:x.peer||null,cpu:!!x.cpu,human:!!x.human,pk:typeof x.pk==='string'?x.pk:null}));
   NET.cfg=a.cfg;NET.my=Math.max(0,NET.seats.findIndex(x=>x.peer===NET.peer));NET.gap=false;
   const first=!NET.playing;NET.playing=true;
   if(first){OFF_M=M;$('lobby').classList.remove('show');$('title').classList.remove('show','out')}
   const N=NS();M={pts:Array.from({length:N},(_,l)=>a.m.pts[Gc(l)]),dealer:Lc(a.m.dealer),game:a.m.game,last:null,over:false,n:N,start:a.cfg.start,agari:a.cfg.agari};
   SEATN=0;
-  const go=()=>newGame(a.seed);
+  const nd=NET.role==='host'?NET.deal:{deck:Array.from({length:DECKN-1},(_,k)=>hiddenCard(k)),top:hiddenCard(DECKN-1),mine:a.mine};
+  if(NET.role!=='host')setFace(nd.top,a.top);
+  const go=()=>newGame(null,nd);
   for(const o of ['end','picker'])$(o).classList.remove('show');
   if(first||!S)go();else collect(go);
 }
 function hostStart(){
   const seats=lobbySeats();NET.cfg={start:CFG.start,agari:CFG.agari,level:CFG.level};
-  hostCommit({t:'start',seed:Math.random()*2**31|0,seats,cfg:NET.cfg,m:{pts:Array(seats.length).fill(CFG.start),dealer:0,game:1}});
+  hostCommit({t:'start',seats,cfg:NET.cfg,m:{pts:Array(seats.length).fill(CFG.start),dealer:0,game:1}});
 }
 function hostNext(){
   // 抜けていた人が同じ名前で戻っていれば元の席に戻す
   const here=lobbyGuests();
-  NET.seats.forEach(x=>{if(x.human&&x.cpu){const g=here.find(p=>p.name===x.name&&!NET.seats.some(y=>y.peer===p.peer&&!y.cpu));if(g){x.peer=g.peer;x.cpu=false}}});
+  NET.seats.forEach(x=>{if(x.human&&x.cpu){const g=here.find(p=>p.name===x.name&&!NET.seats.some(y=>y.peer===p.peer&&!y.cpu));if(g){x.peer=g.peer;x.pk=g.pk;x.cpu=false}}});
   const over=M.over;const pts=over?Array(NS()).fill(NET.cfg.start):Array.from({length:NS()},(_,g)=>M.pts[Lc(g)]);
-  hostCommit({t:'next',seed:Math.random()*2**31|0,seats:NET.seats,cfg:NET.cfg,m:{pts,dealer:over?0:Gc(M.dealer),game:over?1:M.game}});
+  hostCommit({t:'next',seats:NET.seats,cfg:NET.cfg,m:{pts,dealer:over?0:Gc(M.dealer),game:over?1:M.game}});
 }
 // ---- ロビー ----
 let ROOM=null;
 const myName=()=>{try{return localStorage.getItem('dobon-name')||''}catch(e){return ''}};
 const saveName=n=>{try{localStorage.setItem('dobon-name',n)}catch(e){}};
 const lbErr=t=>$('lbErr').textContent=t||'';
-function lobbyGuests(){if(!NET||!NET.room)return[];return NET.room.peers().filter(p=>!p.sameTab&&p.presence&&p.presence.role==='guest'&&typeof p.presence.name==='string').map(p=>({peer:p.peer,name:String(p.presence.name).slice(0,8)||'ゲスト'}))}
+function lobbyGuests(){if(!NET||!NET.room)return[];return NET.room.peers().filter(p=>!p.sameTab&&p.presence&&p.presence.role==='guest'&&typeof p.presence.name==='string').map(p=>({peer:p.peer,name:String(p.presence.name).slice(0,8)||'ゲスト',pk:typeof p.presence.pk==='string'?p.presence.pk:null}))}
 function lobbySeats(){
   const g=lobbyGuests().slice(0,5),N=Math.min(6,Math.max(CFG.npc+1,g.length+1));
-  const seats=[{name:NET.name,peer:NET.peer,cpu:false,human:true},...g.map(x=>({name:x.name,peer:x.peer,cpu:false,human:true}))];
+  const seats=[{name:NET.name,peer:NET.peer,cpu:false,human:true},...g.map(x=>({name:x.name,peer:x.peer,cpu:false,human:true,pk:x.pk}))];
   let k=0;while(seats.length<N){seats.push({name:CPU_NAMES[k++%5],peer:null,cpu:true,human:false})}
   return seats;
 }
@@ -1042,7 +1103,7 @@ async function enterRoom(role,code){
   const me=R.peers().find(p=>p.isMe&&p.sameTab);NET.peer=me?me.peer:null;
   const host=R.peers().find(p=>!p.sameTab&&p.presence&&p.presence.role==='host');
   if(role==='host'&&host){await R.leave();NET=null;return enterRoom('host',String(Math.random()*10000|0).padStart(4,'0'))}
-  await R.presence({role,name});
+  const key=await myKey();await R.presence(key?{role,name,pk:key.pub}:{role,name});
   NET.offs.push(R.on('st',onSt),R.on('req',onReq),R.on('need',m=>{if(NET&&NET.role==='host'&&!m.isMe)bcast()}),R.on('lobby',m=>{if(NET&&NET.role==='guest'&&!NET.playing&&!m.isMe&&m.data&&Array.isArray(m.data.seats)){NET.sawHost=true;renderLobby(m.data.seats.map(x=>({name:String(x.name).slice(0,8),cpu:!!x.cpu,peer:x.peer})),m.data.cfg||{})}}));
   NET.offs.push(R.onPeers(ch=>onPeersChange(ch)));
   $('lbA').hidden=true;$('lbB').hidden=false;$('lbCode').textContent=code;lbErr('');
