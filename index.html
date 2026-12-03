@@ -143,6 +143,7 @@ body{padding-bottom:200px}
 .oya{display:inline-block;font-style:normal;font-size:10px;line-height:1;padding:2px 4px;margin-left:4px;border-radius:4px;background:var(--ink);color:var(--bg);vertical-align:1px;font-weight:700}
 .st{margin:0 auto 14px;border-collapse:collapse;font-size:14px}.st td,.st th{padding:3px 10px;text-align:right}.st td:first-child{text-align:left}.st th{font-weight:400;color:var(--dim);font-size:12px}.st tr.z td:nth-child(2){color:var(--dim)}
 .nt{font-size:13px;color:var(--dim);margin:0 0 10px;transition:opacity .3s}
+.okst{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;color:var(--dim)}.okst[hidden]{display:none}.okl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}.okc{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim);font-size:13px;transition:background .2s,color .2s,border-color .2s}.okc i{font-style:normal;width:1em;text-align:center}.okc small{font-size:10px;opacity:.8}.okc.on{color:var(--ink);background:var(--soft);border-color:var(--dim)}.okt b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}.okt.low b{color:#d33}
 .eq{display:flex;justify-content:center;align-items:flex-end;flex-wrap:nowrap;gap:5px;margin:6px -8px 14px;white-space:nowrap}
 .eqi{opacity:0;transform:translateY(10px);transition:opacity .25s,transform .3s cubic-bezier(.2,1.4,.4,1)}.eqi.on{opacity:1;transform:none}
 .eqv{display:grid;justify-items:center;line-height:1.1}.eqv small{font-size:10px;color:var(--dim);margin-bottom:2px}.eqv b{font-size:22px;font-variant-numeric:tabular-nums}.eqv b i{font-style:normal;font-size:13px;font-weight:400;color:var(--dim);margin-left:1px}
@@ -265,7 +266,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ink);margin:0}
 <button style="background:var(--r)" data-col="r">赤</button><button style="background:var(--y)" data-col="y">黄</button>
 <button style="background:var(--g)" data-col="g">緑</button><button style="background:var(--b)" data-col="b">青</button>
 </div></div></div>
-<div class="ov" id="end"><div class="box"><h2 id="endT"></h2><p id="endP"></p><div class="reveal" id="endC"></div><div id="endS"></div><button class="btn on" id="again">次のゲーム</button></div></div>
+<div class="ov" id="end"><div class="box"><h2 id="endT"></h2><p id="endP"></p><div class="reveal" id="endC"></div><div id="endS"></div><div class="okst" id="endOk" hidden aria-live="polite"></div><button class="btn on" id="again">次のゲーム</button></div></div>
 
 <script>
 {
@@ -297,7 +298,7 @@ function settle(d,note,eq){
   if(M.over){const rank=PN.map((n,i)=>[n,M.pts[i]]).sort((a,b)=>b[1]-a[1]);
     $('endS').innerHTML+=`<p class="nt"><b>マッチ終了</b>　1位 ${esc(rank[0][0])}（${rank[0][1]}点）</p>`;$('again').textContent='新しいマッチ'}
   else $('again').textContent='次のゲーム';
-  $('again').hidden=isGuest();if(isGuest())$('endS').innerHTML+='<p class="nt">ホストが次のゲームを始めるのを待っています…</p>';
+  $('again').hidden=false;$('again').disabled=false;
   M.dealer=(M.dealer+1)%M.n;M.game++;saveM();render();
 }
 const shuffle=(a,r=Math.random)=>{for(let i=a.length-1;i>0;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -610,7 +611,7 @@ function finishDobon(q){
   const base=v*h.length,inv=M.dealer===q||M.dealer===L.p,g=inv?Math.floor(base*1.5):base,d=Array(M.n).fill(0);d[q]=g;d[L.p]=-g;
   S.dob=q;render();
   const G=S;setTimeout(()=>{if(S===G){S.reveal=q;render()}},1000);
-  setTimeout(()=>{if(S!==G)return;S.dob=null;S.reveal='all';if(S.settle){S.settle();S.settle=null}render();$('end').classList.add('show');runEq()},3000);
+  setTimeout(()=>{if(S!==G)return;S.dob=null;S.reveal='all';if(S.settle){S.settle();S.settle=null}render();showEnd();runEq()},3000);
   $('endT').textContent=q===0?'ドボン！あなたの勝ち':`${S.P[q].name}のドボン`;
   $('endP').textContent=`${S.P[L.p].name}の${desc(L.cards[0])}${L.cards.length>1?'×'+L.cards.length:''}（${v}p）に、${q===0?'あなた':S.P[q].name}の手札 ${h.length?h.map(pts).join('+'):'なし'} = ${v}p でドボン。${q===0?'':S.P[L.p].name+'の負け。'}`;
   $('endC').innerHTML=h.map(c=>cardHTML(c)).join('');
@@ -782,7 +783,7 @@ function win(p){
   $('endC').innerHTML='';
   $('endP').textContent='UNO上がり。'+S.P.filter((q,i)=>i!==p).map(q=>`${q.name} 残り${q.hand.length}枚`).join('、');
   const d=Array(M.n).fill(0);for(let q=0;q<M.n;q++)if(q!==p){d[q]=-handPts(q);d[p]+=handPts(q)}
-  setTimeout(()=>{settle(d,'');$('end').classList.add('show')},500);
+  setTimeout(()=>{settle(d,'');showEnd()},500);
 }
 
 function humanPlay(ids){
@@ -870,7 +871,35 @@ $('mreset').addEventListener('click',e=>{if(NET)return;const b=e.currentTarget;
   if(!b.dataset.c){b.dataset.c=1;b.textContent='もう一度押すとリセットします';setTimeout(()=>{delete b.dataset.c;b.textContent='持ち点をリセット（新しいマッチ）'},3000);return}
   delete b.dataset.c;b.textContent='持ち点をリセット（新しいマッチ）';M.over=true;if(S.collecting)return;S.over=true;S.busy=true;collect(newGame)});
 $('restart').addEventListener('click',()=>{if(NET||S.collecting)return;S.over=true;S.busy=true;collect(()=>newGame())});
-$('again').addEventListener('click',()=>{if(S.collecting||isGuest())return;$('end').classList.remove('show');if(isOn()){if(NET.role==='host')hostNext();return}collect(()=>newGame())});
+$('again').addEventListener('click',()=>{if(S.collecting)return;
+  if(isOn()){if(!S.over||(S.ok&&S.ok[0])||S.okSent)return;S.okSent=Date.now();renderOk();act({t:'ok',p:0});return}
+  $('end').classList.remove('show');collect(()=>newGame())});
+// ===== 結果画面の確認（オンラインのみ）：全員が「確認」を押したら次のゲームへ。CPUと抜けた人は確認済み扱い、時間切れなら全員確認済み扱い =====
+const OKSEC=30;
+const okDone=()=>!!S&&S.P.every((P,l)=>isCPU(l)||!!(S.ok&&S.ok[l]));
+function showEnd(){
+  $('end').classList.add('show');
+  if(!isOn()){$('endOk').hidden=true;return}
+  const G=S;S.ok=S.ok||[];if(!S.okEnd)S.okEnd=Date.now()+OKSEC*1000;
+  clearInterval(S.okIv);S.okIv=setInterval(()=>{
+    if(S!==G||!NET||!$('end').classList.contains('show')){clearInterval(G.okIv);return}
+    if(G.okSent&&!G.ok[0]&&Date.now()-G.okSent>4000)G.okSent=0; // 届かなかったらもう一度押せるようにする
+    renderOk();
+    if(Date.now()>=G.okEnd){clearInterval(G.okIv);hostGo()}
+  },250);
+  renderOk();okCheck();
+}
+function renderOk(){
+  const el=$('endOk');if(!isOn()||!S||!S.okEnd){el.hidden=true;return}
+  const left=Math.max(0,Math.ceil((S.okEnd-Date.now())/1000)),done=okDone(),mine=!!(S.ok&&S.ok[0]);
+  const chips=S.P.map((P,l)=>{const c=isCPU(l),ok=c||!!(S.ok&&S.ok[l]);return `<span class="okc${ok?' on':''}"><i>${ok?'✓':'…'}</i>${esc(PN[l])}${c?'<small>CPU</small>':''}</span>`}).join('');
+  const html=`<span class="okl">${chips}</span><span class="okt${!done&&left<=5?' low':''}">${done?'全員確認しました':left?`全員の確認待ち・あと <b>${left}</b> 秒で自動で次へ`:'時間切れ：次へ進みます'}</span>`;
+  if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}el.hidden=false;
+  const b=$('again'),nx=M.over?'新しいマッチへ':'次のゲームへ';b.disabled=mine||!!S.okSent;b.textContent=mine?(done?'まもなく始まります':'確認済み'):S.okSent?'送信中…':`確認して${nx}`;
+}
+// 親機：全員そろったら（または時間切れで）次のゲームを始める
+function hostGo(){if(!isOn()||NET.role!=='host'||!S||!S.over||S.nextSent)return;S.nextSent=true;hostNext()}
+function okCheck(){if(!isOn()||NET.role!=='host'||!S||!S.over||!S.okEnd||S.nextSent||!okDone())return;const G=S;setTimeout(()=>{if(S===G)hostGo()},800)}
 // ===== オンライン対戦（親機が進行を決め、全員が同じ操作を同じ順番で再生する。他人の手札と山札の中身は親機しか知らない） =====
 let NET=null,OFF_M=null;
 const CPU_NAMES=['ミカ','ソウタ','ハル','リン','ケン'];
@@ -930,8 +959,10 @@ function apply(a){
     case 'ret':if(S.dob!=null&&S.ret==null)doReturn(a.p);break;
     case 'fin':if(S.dob!=null&&!S.over&&S.ret==null)finishDobon(S.dob);break;
     case 'cutdecl':if(!S.over)cutDecl(a.p);break;
+    case 'ok':if(!S.over)return;S.ok=S.ok||[];S.ok[a.p]=true;renderOk();okCheck();break;
     case 'seat':{NET.seats[a.g].cpu=a.cpu;syncM();render();const l=Lc(a.g);
-      if(a.cpu&&!isGuest()&&!S.over&&(S.cur===l||S.cutBy===l)){S.tid++;S.busy=true;const G=S;setTimeout(()=>{if(S===G&&!S.over)autoTurn(l,900)},600)}break}
+      if(a.cpu&&!isGuest()&&!S.over&&(S.cur===l||S.cutBy===l)){S.tid++;S.busy=true;const G=S;setTimeout(()=>{if(S===G&&!S.over)autoTurn(l,900)},600)}
+      if(S.over){renderOk();okCheck()}break}
   }
 }
 // 持ち時間（オンラインのみ・親機が見張る）：10秒を過ぎたらCPUと同じ考え方で自動で出す
@@ -941,6 +972,7 @@ function armTimer(p){
 }
 // 親機：子機からの操作の受け付け（本人の席か、ルール上できる操作かを確かめる）
 function legal(a){
+  if(a.t==='ok')return S.over&&!(S.ok&&S.ok[a.p]);
   if(S.over&&a.t!=='fin')return false;
   const h=S.P[a.p].hand;
   switch(a.t){
@@ -964,7 +996,7 @@ function onReq(msg){
   const a={t:String(d.t),p:g};
   if(Array.isArray(d.ids))a.ids=d.ids.slice(0,4).map(x=>x|0);
   if(d.col!=null)a.col=String(d.col);
-  if(!['play','draw','pass','take','dobon','cutdecl','ret'].includes(a.t))return;
+  if(!['play','draw','pass','take','dobon','cutdecl','ret','ok'].includes(a.t))return;
   const la={...a,p:Lc(a.p)};if(!S||!legal(la))return;
   hostCommit(a);
 }
