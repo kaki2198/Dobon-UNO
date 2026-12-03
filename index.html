@@ -45,8 +45,9 @@ h1{font-size:22px;font-weight:700;margin:0}
 @keyframes pen{from{transform:scale(2);opacity:0}}
 #rvm{position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none}
 #rvm div{width:76px;height:76px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center;font-size:52px;box-shadow:0 6px 18px #0004;opacity:0}
-.arw svg{display:block;width:100%;height:100%}.arw.on{color:var(--ink)}
-.arw{width:24px;height:24px}
+.arw svg{display:block;width:100%;height:100%;overflow:visible}.arw.on{color:var(--ink)}
+.arw{width:52px;height:22px}.arw.on path{stroke:url(#arwg);stroke-width:3}
+@media(max-width:560px){.arw{width:42px}}
 .ban{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border:6px solid var(--r);border-radius:50%;background:color-mix(in srgb,var(--bg) 75%,transparent);z-index:5;animation:ban .25s ease-out}
 .ban::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:46px;margin:-23px 0 0 -3px;background:var(--r);transform:rotate(45deg)}
 @keyframes ban{from{transform:scale(1.7);opacity:0}}
@@ -203,6 +204,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--ink);margin:0}
 <main>
   <div class="board">
     <div id="dmark"></div><div id="arws"></div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="arwg" gradientUnits="userSpaceOnUse" x1="-26" y1="0" x2="0" y2="0" spreadMethod="repeat"><stop offset="0" style="stop-color:var(--ink);stop-opacity:.25"/><stop offset=".55" style="stop-color:var(--ink);stop-opacity:.55"/><stop offset=".85" style="stop-color:var(--ink);stop-opacity:1"/><stop offset="1" style="stop-color:var(--ink);stop-opacity:.25"/><animate attributeName="x1" from="-26" to="0" dur="1s" repeatCount="indefinite"/><animate attributeName="x2" from="0" to="26" dur="1s" repeatCount="indefinite"/></linearGradient></defs></svg>
     <div class="tops" id="tops"></div>
     <div class="mid">
       <div class="center"><button class="deck" id="deck">山札</button><div class="zone" id="zone"><div id="rsl"></div><div id="pile"></div><div id="rvm"></div></div></div>
@@ -379,6 +381,7 @@ function render(){
 }
 
 const RM=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+if(RM)document.querySelectorAll('#arwg animate').forEach(e=>e.remove());
 function fly(a){
   const pile=$('pile'),t=pile.getBoundingClientRect();
   const show=c=>{FLY.delete(c.id);const e=pile.querySelector(`[data-pid="${c.id}"]`);if(e)e.style.visibility=''};
@@ -394,7 +397,9 @@ function fly(a){
     n.addEventListener('transitionend',end);setTimeout(end,700+i*90);
   });
 }
-const ARW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 手番の矢印：横長にして、明るい帯が先端へ流れるグラデーション（#arwg）で光らせる
+const arwD=w=>`M3 11h${w-6}M${w-10} 5l6 6-6 6`;
+const ARW='<svg viewBox="0 0 52 22" aria-hidden="true"><path d="'+arwD(52)+'" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const extra=()=>Math.max(0,(S.rsUntil||0)-Date.now());
 // 山札の補充：場のカードを揃える → 裏返す → 山札へ移動
 function reshufAnim(cards){
@@ -483,12 +488,13 @@ function drawArrows(){
   const anc=i=>{if(i===0)return[cx,H];const r=$('o'+i).getBoundingClientRect();return[r.left+r.width/2-B.left,r.top+Math.min(r.height,70)/2-B.top]};
   for(let k=0;k<N;k++){const a=$('a'+k);if(!a)continue;
     const A=anc(k),Z=anc((k+1)%N);let mx=(A[0]+Z[0])/2-cx,my=(A[1]+Z[1])/2-cy;
-    const tt=k>=2&&k+1<=N-2;
+    const tt=k>=2&&k+1<=N-2;a.style.width='';let lw=a.offsetWidth;
     if(tt){const r1=$('o'+k).getBoundingClientRect(),r2=$('o'+(k+1)).getBoundingClientRect(),bk=$('o'+k).querySelector('.backs');const br=bk?bk.getBoundingClientRect():r1;
-      mx=(r1.right+r2.left)/2-B.left-cx;my=br.top+br.height/2-B.top-cy}
+      mx=(r1.right+r2.left)/2-B.left-cx;my=br.top+br.height/2-B.top-cy;lw=Math.max(18,Math.min(lw,r2.left-r1.right-4))}
     else{const rx=W/2-18,ry=H/2-18,t=1/Math.sqrt((mx/rx)**2+(my/ry)**2||1);mx*=t;my*=t}
+    lw=Math.round(lw);a.style.width=lw+'px';if(a.dataset.w!=lw){a.dataset.w=lw;const sv=a.firstChild;sv.setAttribute('viewBox',`0 0 ${lw} 22`);sv.firstChild.setAttribute('d',arwD(lw))}
     const ang=Math.atan2(Z[1]-A[1],Z[0]-A[0])*180/Math.PI;
-    a.style.left=(cx+mx-12)+'px';a.style.top=(cy+my-12)+'px';a.style.transform=`rotate(${ang+S.rv*180}deg)`;a.classList.toggle('on',k===act&&!S.over)}
+    a.style.left=(cx+mx-a.offsetWidth/2)+'px';a.style.top=(cy+my-a.offsetHeight/2)+'px';a.style.transform=`rotate(${ang+S.rv*180}deg)`;a.classList.toggle('on',k===act&&!S.over)}
 }
 function reverseFx(k){
   S.rv+=k;drawArrows();
@@ -683,8 +689,11 @@ function cpuCut(){
   const L=S.last,N=S.P.length,c=[];
   for(let j=1;j<N;j++){const q=(((L.p+S.dir*j)%N)+N)%N;if(!isCPU(q)||q===S.cur)continue;/* 自分の番の人がカットインしても普通に出すのと同じなので、しない */const a=aiCut(q);if(a)c.push([q,a])}
   if(!c.length)return false;
-  const [q,a]=c[Math.random()*c.length|0],G=S;act({t:'cutdecl',p:q});
-  setTimeout(()=>{if(S!==G||S.over||S.cutBy!==q)return;const h=S.P[q].hand,ids=h.filter(x=>kindOf(x)===a.kind).slice(0,a.cnt).map(x=>x.id);if(ids.length)act({t:'play',p:q,ids,col:a.kind>=52?COLS[a.col]:null})},RM?300:1100);
+  const [q,a]=c[Math.random()*c.length|0],G=S;
+  // すぐ割り込むと何が起きたか分かりにくいので、いったん次の人の番にしてから少し間を置いてカットインする
+  startTurn();
+  setTimeout(()=>{if(S!==G||S.last!==L||q===S.cur||!cutReady()||!S.P[q].hand.some(x=>same(x,top())))return;act({t:'cutdecl',p:q});
+  setTimeout(()=>{if(S!==G||S.over||S.cutBy!==q)return;const h=S.P[q].hand,ids=h.filter(x=>kindOf(x)===a.kind).slice(0,a.cnt).map(x=>x.id);if(ids.length)act({t:'play',p:q,ids,col:a.kind>=52?COLS[a.col]:null})},RM?300:1100)},RM?200:600+Math.random()*300);
   return true;
 }
 function takePenalty(p){const n=S.pend.n;draw(p,n);say(`${S.P[p].name}は${n}枚引いた（この番は出せない）`);S.pend={n:0,t:null};S.busy=true;S.lock=true;render();const TT=S.tid,GG=S;
